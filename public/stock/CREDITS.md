@@ -1,0 +1,1 @@
+- stadium-night.jpg: Photo by dhana311 on Pixabay (https://pixabay.com/photos/cricket-cricket-ground-sport-ground-662956/)

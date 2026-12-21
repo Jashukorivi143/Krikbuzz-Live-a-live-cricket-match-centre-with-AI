@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Krikbuzz Live">
+  <defs>
+    <radialGradient id="bg" cx="30%" cy="20%" r="90%">
+      <stop offset="0" stop-color="#16382a"/>
+      <stop offset="1" stop-color="#06100c"/>
+    </radialGradient>
+    <radialGradient id="ball" cx="35%" cy="30%" r="75%">
+      <stop offset="0" stop-color="#e4ff8a"/>
+      <stop offset="1" stop-color="#9fd326"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="150" fill="url(#ball)"/>
+  <path d="M150 168c62 42 62 134 0 176M362 168c-62 42-62 134 0 176" fill="none" stroke="#06100c" stroke-width="14" stroke-linecap="round" opacity=".55"/>
+  <path d="M186 150c30 64 30 148 0 212M326 150c-30 64-30 148 0 212" fill="none" stroke="#f6faf7" stroke-width="9" stroke-linecap="round" stroke-dasharray="4 26"/>
+</svg>
