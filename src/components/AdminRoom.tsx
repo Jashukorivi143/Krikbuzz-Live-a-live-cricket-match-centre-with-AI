@@ -10,7 +10,8 @@ import type { Ball, MatchSummary } from "@/lib/types";
 interface StatusResponse {
   match: MatchSummary;
   aiProvider: string;
-  simulator: { disabled: boolean; intervalMs: number };
+  simulator: { disabled: boolean; intervalMs: number; leader?: boolean };
+  scale?: { instanceId: string; redisEnabled: boolean; redisConnected: boolean };
 }
 
 interface SimulateResponse {
@@ -204,7 +205,13 @@ export function AdminRoom({ matchId }: { matchId: string }) {
               {status?.simulator.disabled
                 ? "Auto-simulator is paused by SIMULATOR_DISABLED"
                 : `Auto-simulator delivers a ball every ${((status?.simulator.intervalMs ?? 2500) / 1000).toFixed(1)}s`}
+              {status?.simulator.leader !== undefined ? (status.simulator.leader ? " · Leader" : " · Standby") : ""}
             </p>
+            {status?.scale ? (
+              <p className="mt-1 text-[0.72rem] text-[var(--subtle)]">
+                Redis: {status.scale.redisEnabled ? (status.scale.redisConnected ? "connected" : "reconnecting") : "off (single-instance)"}
+              </p>
+            ) : null}
           </div>
         </section>
       ) : null}

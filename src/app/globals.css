@@ -114,6 +114,7 @@
   }
 }
 
+@layer components {
 .skip-link {
   position: fixed;
   top: 10px;
@@ -759,12 +760,20 @@ textarea.input {
 
 .pulse-rail {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  min-width: 0;
   align-items: center;
   gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.pulse-rail::-webkit-scrollbar {
+  display: none;
 }
 
 .pulse-ball {
+  flex: none;
   display: inline-grid;
   min-width: 34px;
   height: 34px;
@@ -1458,6 +1467,8 @@ textarea.input {
   font-size: 0.78rem;
 }
 
+}
+
 /* ---------- Motion ---------- */
 
 @keyframes live-pulse {
@@ -1539,6 +1550,7 @@ textarea.input {
   }
 }
 
+@layer components {
 @media (max-width: 420px) {
   .ball-row {
     grid-template-columns: 46px 40px minmax(0, 1fr);
@@ -1559,6 +1571,7 @@ textarea.input {
   .bucket-desc {
     font-size: 0.75rem;
   }
+}
 }
 
 @media (prefers-reduced-motion: reduce) {

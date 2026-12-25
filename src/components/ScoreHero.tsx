@@ -119,7 +119,13 @@ export function ScoreHero({
               {match.team1} <span className="font-normal text-muted">vs</span> {match.team2}
             </h1>
             <p className="mt-2 text-[0.82rem] leading-relaxed text-muted">
-              {match.venue} <span className="mx-1.5 text-subtle">·</span> {match.title}
+              {match.venue}
+              {match.title.includes("·") ? (
+                <>
+                  <span className="mx-1.5 text-subtle">·</span>
+                  {match.title.split("·").slice(1).join("·").trim()}
+                </>
+              ) : null}
             </p>
 
             <div className="mt-5 flex flex-wrap items-end gap-x-5 gap-y-3">
@@ -154,8 +160,8 @@ export function ScoreHero({
               </p>
             ) : null}
 
-            <div className="mt-5 flex flex-wrap items-center gap-2">
-              <span className="mr-1 font-mono text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-subtle">Recent</span>
+            <div className="mt-5 flex items-center gap-2">
+              <span className="mr-1 shrink-0 font-mono text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-subtle">Recent</span>
               {recent.length === 0 ? (
                 <span className="text-[0.76rem] text-muted">The first ball is on its way.</span>
               ) : (
@@ -207,15 +213,19 @@ export function ScoreHero({
                 <div className="mini-stat-label">Strike rate</div>
                 <div className="mini-stat-value">
                   {match.striker.strikeRate.toFixed(1)}
-                  <span className="ml-1 text-[0.75rem] font-normal text-subtle">4s {match.striker.fours} · 6s {match.striker.sixes}</span>
+                  <span className="block text-[0.72rem] font-normal text-subtle">
+                    4s {match.striker.fours} · 6s {match.striker.sixes}
+                  </span>
                 </div>
               </div>
               <div className="mini-stat">
-                <div className="mini-stat-label">Bowling · {match.bowler.name || "—"}</div>
+                <div className="mini-stat-label truncate" title={`Bowling · ${match.bowler.name || "—"}`}>
+                  {match.bowler.name || "Bowling"}
+                </div>
                 <div className="mini-stat-value">
                   {match.bowler.wickets}/{match.bowler.runs}
-                  <span className="ml-1 text-[0.75rem] font-normal text-subtle">
-                    {formatOvers(match.bowler.balls)} ov · {match.bowler.economy.toFixed(2)}
+                  <span className="block text-[0.72rem] font-normal text-subtle">
+                    {formatOvers(match.bowler.balls)} ov · econ {match.bowler.economy.toFixed(2)}
                   </span>
                 </div>
               </div>

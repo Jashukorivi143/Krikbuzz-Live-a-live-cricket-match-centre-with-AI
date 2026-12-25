@@ -80,12 +80,11 @@ function applyBallToMatch(prev: MatchSummary, ball: Ball): MatchSummary {
   const cycleChanged = prev.cycle !== ball.cycle;
   const battingTeam = ball.innings === 1 ? prev.team1 : prev.team2;
   const bowlingTeam = ball.innings === 1 ? prev.team2 : prev.team1;
-  const baseStriker = cycleChanged
-    ? { ...prev.striker, runs: 0, balls: 0, fours: 0, sixes: 0, strikeRate: 0, dismissed: false }
-    : prev.striker;
-  const baseNonStriker = cycleChanged
-    ? { ...prev.nonStriker, runs: 0, balls: 0, fours: 0, sixes: 0, strikeRate: 0, dismissed: false }
-    : prev.nonStriker;
+  const sameOrder = prev.striker.name === ball.batter;
+  const swapped = prev.striker.name === ball.nonStriker || prev.nonStriker.name === ball.batter;
+  const blankBatter = { name: "", runs: 0, balls: 0, fours: 0, sixes: 0, strikeRate: 0, onStrike: false, dismissed: false };
+  const prevForStriker = cycleChanged ? blankBatter : sameOrder ? prev.striker : swapped && prev.nonStriker.name === ball.batter ? prev.nonStriker : blankBatter;
+  const prevForNonStriker = cycleChanged ? blankBatter : sameOrder ? prev.nonStriker : swapped && prev.striker.name === ball.nonStriker ? prev.striker : blankBatter;
   return {
     ...prev,
     cycle: ball.cycle,
@@ -97,9 +96,9 @@ function applyBallToMatch(prev: MatchSummary, ball: Ball): MatchSummary {
     score: ball.score,
     lastSeq: Math.max(prev.lastSeq, ball.seq),
     recentBalls: cycleChanged ? [ball] : [...prev.recentBalls.filter((item) => item.seq !== ball.seq), ball].slice(-12),
-    striker: { ...baseStriker, name: ball.batter, onStrike: true },
-    nonStriker: { ...baseNonStriker, name: ball.nonStriker, onStrike: false },
-    bowler: cycleChanged
+    striker: { ...prevForStriker, name: ball.batter, onStrike: true },
+    nonStriker: { ...prevForNonStriker, name: ball.nonStriker, onStrike: false },
+    bowler: cycleChanged || prev.bowler.name !== ball.bowler
       ? { name: ball.bowler, balls: 0, runs: 0, wickets: 0, economy: 0 }
       : { ...prev.bowler, name: ball.bowler },
     updatedAt: ball.createdAt,
@@ -288,7 +287,7 @@ export function MatchCentre({ matchId }: { matchId: string }) {
       if (wicketTimerRef.current) clearTimeout(wicketTimerRef.current);
       if (cycleTimerRef.current) clearTimeout(cycleTimerRef.current);
     };
-  }, []);
+  }, [matchId]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -521,6 +520,7 @@ export function MatchCentre({ matchId }: { matchId: string }) {
           );
         } else if (message.type === "chat") {
           const incoming = message.message;
+          if (cycleRef.current !== null && incoming.cycle !== cycleRef.current) return;
           setChatMessages((prev) => {
             if (prev.some((item) => item.id === incoming.id)) return prev;
             return [...prev, incoming].sort((a, b) => a.id - b.id).slice(-150);
