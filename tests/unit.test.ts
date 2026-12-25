@@ -275,3 +275,65 @@ test("wicket push payload is specific and stale subscriptions are pruned", async
     process.env.WEB_PUSH_DISABLED = previous;
   }
 });
+
+test("moderation allows cricket terms like mishit/brandish and non-threat phrases", () => {
+  assert.equal(ai.moderateTextRules("What a mishit straight to mid-on!").allowed, true);
+  assert.equal(ai.moderateTextRules("He didn't brandish the bat there.").allowed, true);
+  assert.equal(ai.moderateTextRules("You hate to see a dropped catch.").allowed, true);
+
+  assert.equal(ai.moderateTextRules("what a shit shot").allowed, false);
+  assert.equal(ai.moderateTextRules("shitty umpiring").allowed, false);
+  assert.equal(ai.moderateTextRules("complete bullshit").allowed, false);
+  assert.equal(ai.moderateTextRules("go die now").allowed, false);
+});
+
+test("no-ball strike rotation and innings summary stats stay exact", () => {
+  const summaries = require("../src/server/summaries") as typeof import("../src/server/summaries");
+  const db = dbModule.getDb();
+  const matchId = "regress";
+  const now = new Date().toISOString();
+  db.prepare(
+    "INSERT OR IGNORE INTO matches (id, title, venue, team1, team2, format, total_overs, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+  ).run(matchId, "India vs Australia · Regression Test", "Test Ground", "India", "Australia", "T20", 2, now);
+  db.prepare(
+    `INSERT OR IGNORE INTO match_state
+      (match_id, cycle, loop, status, innings, target, runs, wickets, legal_balls,
+       first_innings_runs, first_innings_wickets, first_innings_balls,
+       striker, non_striker, bowler, next_seq, updated_at)
+     VALUES (?, 1, 1, 'live', 1, NULL, 0, 0, 0, NULL, NULL, NULL, 'Rohit Sharma', 'Shubman Gill', 'Mitchell Starc', 1, ?)`,
+  ).run(matchId, now);
+
+  // No-ball with 0 batter runs must NOT rotate strike.
+  const nbDot = simulator.deliverBall(matchId, { extraType: "noball", batterRuns: 0, runs: 1 }, { enhance: false });
+  assert.equal(nbDot.ball.batter, "Rohit Sharma");
+  const afterNbDot = state.getState(matchId)!;
+  assert.equal(afterNbDot.striker, "Rohit Sharma");
+
+  // Six must count as 1 six and 0 fours; wide adds to over total; bye must NOT charge bowler.
+  simulator.deliverBall(matchId, { runs: 6 }, { enhance: false });
+  simulator.deliverBall(matchId, { extraType: "wide", runs: 1 }, { enhance: false });
+  simulator.deliverBall(matchId, { extraType: "bye", runs: 2 }, { enhance: false });
+  simulator.deliverBall(matchId, { runs: 4 }, { enhance: false });
+
+  const facts = summaries.collectInningsFacts(matchId, 1, 1)!;
+  assert.ok(facts);
+  assert.equal(facts.topScorer.fours, 1, "six must not be double-counted as a four");
+  assert.equal(facts.topScorer.sixes, 1);
+  assert.equal(facts.boundaries, 2);
+  // Over 0 total = 1 (nb) + 6 + 1 (wd) + 2 (bye) + 4 = 14 runs.
+  assert.equal(facts.biggestOver.runs, 14, "wides and no-balls must count toward biggestOver");
+  // Bowler charged = 1 (nb) + 6 + 1 (wd) + 4 = 12 (2 byes excluded).
+  assert.equal(facts.topBowler.runs, 12, "byes must not be charged to the bowler");
+
+  // Also test cross-cycle getBallsSince when cycle is omitted.
+  for (let i = 0; i < 20; i += 1) simulator.deliverBall(matchId, { runs: 1 }, { enhance: false });
+  const beforeSeq = state.getState(matchId)!.next_seq - 1;
+  const endState = state.getState(matchId)!;
+  db.prepare("UPDATE match_state SET status = 'completed' WHERE match_id = ?").run(matchId);
+  const nextCycleBall = simulator.deliverBall(matchId, { runs: 4 }, { enhance: false });
+  assert.equal(nextCycleBall.ball.cycle, endState.cycle + 1);
+  const across = state.getBallsSince(matchId, beforeSeq - 1);
+  assert.ok(across.some((b) => b.cycle === endState.cycle));
+  assert.ok(across.some((b) => b.cycle === endState.cycle + 1));
+});
+
