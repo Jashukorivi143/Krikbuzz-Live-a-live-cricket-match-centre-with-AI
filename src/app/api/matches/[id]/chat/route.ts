@@ -32,9 +32,21 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (!state || !getMatchRow(id)) return apiError(404, "Match not found.", "match_not_found");
     const input = chatSchema.parse(await readJson(req));
 
-    const moderation = await moderateMessage(input.text);
     const db = getDb();
     const now = new Date();
+    const cutoff = new Date(now.getTime() - RATE_WINDOW_MS).toISOString();
+    const recent = db
+      .prepare("SELECT COUNT(*) AS count FROM chat_messages WHERE user_id = ? AND match_id = ? AND created_at >= ?")
+      .get(user.id, id, cutoff) as { count: number };
+    if (recent.count >= RATE_LIMIT) {
+      const res = apiError(429, "You're sending messages too quickly. Take a breath and try again in a few seconds.", "rate_limited", {
+        retryAfter: 10,
+      });
+      res.headers.set("Retry-After", "10");
+      return res;
+    }
+
+    const moderation = await moderateMessage(input.text);
     if (!moderation.allowed) {
       db.prepare("INSERT INTO moderation_log (match_id, user_id, text, category, created_at) VALUES (?, ?, ?, ?, ?)").run(
         id,
@@ -47,18 +59,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         category: moderation.category ?? "blocked",
         reason: moderation.reason ?? "That message breaks the community rules.",
       });
-    }
-
-    const cutoff = new Date(now.getTime() - RATE_WINDOW_MS).toISOString();
-    const recent = db
-      .prepare("SELECT COUNT(*) AS count FROM chat_messages WHERE user_id = ? AND match_id = ? AND created_at >= ?")
-      .get(user.id, id, cutoff) as { count: number };
-    if (recent.count >= RATE_LIMIT) {
-      const res = apiError(429, "You're sending messages too quickly. Take a breath and try again in a few seconds.", "rate_limited", {
-        retryAfter: 10,
-      });
-      res.headers.set("Retry-After", "10");
-      return res;
     }
 
     const inserted = db

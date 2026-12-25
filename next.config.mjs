@@ -5,17 +5,10 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 
 /** @type {import("next").NextConfig} */
 const nextConfig = {
-  allowedDevOrigins: [
-    "preview.vercel.run",
-    "preview-check.vercel.run",
-    "preview.p6.mlaiworld.com",
-    "*.mlaiworld.com",
-    "127.0.0.1",
-    "localhost",
-  ],
+  allowedDevOrigins: ["127.0.0.1", "localhost"],
   turbopack: { root },
   outputFileTracingRoot: root,
-  serverExternalPackages: ["better-sqlite3", "ws"],
+  serverExternalPackages: ["better-sqlite3", "ws", "redis", "web-push"],
   images: { unoptimized: true },
   poweredByHeader: false,
 };

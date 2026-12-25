@@ -247,10 +247,14 @@ export function listMatchSummaries(): MatchSummary[] {
 export function getBallsSince(matchId: string, since: number, cycle?: number): Ball[] {
   const state = getState(matchId);
   if (!state) return [];
-  const useCycle = cycle ?? state.cycle;
-  const rows = getDb()
-    .prepare("SELECT * FROM balls WHERE match_id = ? AND cycle = ? AND seq > ? ORDER BY seq ASC")
-    .all(matchId, useCycle, since) as BallRow[];
+  const rows =
+    cycle !== undefined
+      ? (getDb()
+          .prepare("SELECT * FROM balls WHERE match_id = ? AND cycle = ? AND seq > ? ORDER BY seq ASC")
+          .all(matchId, cycle, since) as BallRow[])
+      : (getDb()
+          .prepare("SELECT * FROM balls WHERE match_id = ? AND seq > ? ORDER BY seq ASC")
+          .all(matchId, since) as BallRow[]);
   return rows.map(rowToBall);
 }
 

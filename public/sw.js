@@ -13,7 +13,7 @@ const SHELL_ASSETS = [
   "/stock/stadium-night.jpg",
 ];
 
-const DATA_PATHS = [/^\/api\/matches\/demo(\/balls|\/leaderboard|\/chat)?$/];
+const DATA_PATHS = [/^\/api\/matches\/[^/]+(\/balls|\/leaderboard|\/chat)?$/];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -76,7 +76,7 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith("/api/auth") || url.pathname.startsWith("/api/matches/demo/status")) return;
+  if (url.pathname.startsWith("/api/auth") || /^\/api\/matches\/[^/]+\/status$/.test(url.pathname)) return;
 
   if (isCacheableData(url)) {
     event.respondWith(

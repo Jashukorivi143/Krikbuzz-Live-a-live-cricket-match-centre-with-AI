@@ -140,7 +140,9 @@ const ABUSE_TERMS = [
   "kutte",
 ];
 const SHORT_ABUSE = ["bc", "mc", "kys"];
-const THREAT_PHRASES = ["kill yourself", "i will kill you", "ill kill you", "go die", "you should die", "i will hurt you", "hate you"];
+const THREAT_PHRASES = ["kill yourself", "i will kill you", "ill kill you", "go die", "you should die", "i will hurt you"];
+// Terms safe to block only as exact tokens or prefixes, avoiding cricket/English false positives like "mishit" or "brandish".
+const EXACT_OR_BOUNDARY_ABUSE = new Set(["shit", "randi", "cunt", "ass", "lund"]);
 
 function normalizeForModeration(text: string): { tokens: string[]; singles: string; raw: string } {
   const leet: Record<string, string> = { "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", $: "s" };
@@ -156,18 +158,22 @@ function normalizeForModeration(text: string): { tokens: string[]; singles: stri
 
 export function moderateTextRules(text: string): ModerationResult {
   const { tokens, singles, raw } = normalizeForModeration(text);
+  const joinedTokens = ` ${tokens.join(" ")} `;
   for (const phrase of THREAT_PHRASES) {
-    const phraseTokens = phrase.split(" ");
-    if (phraseTokens.every((part) => tokens.includes(part))) {
+    if (joinedTokens.includes(` ${phrase} `)) {
       return { allowed: false, category: "threat", reason: "Threats are not allowed in match chat." };
     }
-    const compactPhrase = phraseTokens.join("");
+    const compactPhrase = phrase.replace(/\s+/g, "");
     if (compactPhrase.length >= 4 && singles.includes(compactPhrase)) {
       return { allowed: false, category: "threat", reason: "Threats are not allowed in match chat." };
     }
   }
   for (const token of tokens) {
-    if (ABUSE_TERMS.some((term) => token.includes(term))) {
+    if (
+      ABUSE_TERMS.some((term) =>
+        EXACT_OR_BOUNDARY_ABUSE.has(term) ? token === term || token === `${term}s` || token === `${term}ty` : token.includes(term),
+      )
+    ) {
       return { allowed: false, category: "abuse", reason: "Abusive language is not allowed in match chat." };
     }
     if (SHORT_ABUSE.includes(token)) {
@@ -418,7 +424,7 @@ function describePlayerStat(player: { batting?: BatterLine; bowling?: BowlerLine
   if (asksBowling && bowling && bowling.balls > 0 && !asksBatting) {
     return `${name} has ${bowling.wickets} wicket${bowling.wickets === 1 ? "" : "s"} for ${bowling.runs} runs from ${oversText(bowling.balls)} overs, with an economy of ${fmt(bowling.economy)}.`;
   }
-  if (batting && (batting.balls > 0 || batting.runs > 0 || batting.onStrike || name === player.name)) {
+  if (batting) {
     if (batting.balls === 0 && batting.runs === 0 && !batting.dismissed) {
       if (bowling && bowling.balls > 0 && asksBowling) {
         return `${name} has ${bowling.wickets} wicket${bowling.wickets === 1 ? "" : "s"} for ${bowling.runs} runs from ${oversText(bowling.balls)} overs (economy ${fmt(bowling.economy)}), and is yet to bat.`;
@@ -475,8 +481,8 @@ function groundedAnswer(question: string, facts: Facts): string | null {
     }
     if (facts.status === "completed" || facts.ballsRemaining === 0) {
       const margin = (facts.firstInnings?.runs ?? facts.target - 1) - facts.runs;
-      const winner = facts.battingTeam === "India" ? "Australia" : "India";
-      return `${facts.battingTeam} finished on ${facts.runs}/${facts.wickets} chasing ${facts.target}, ${margin} run${margin === 1 ? "" : "s"} short. ${winner} won.`;
+      if (margin === 0) return `The match finished tied with ${facts.battingTeam} on ${facts.runs}/${facts.wickets}.`;
+      return `${facts.battingTeam} finished on ${facts.runs}/${facts.wickets} chasing ${facts.target}, ${margin} run${margin === 1 ? "" : "s"} short. ${facts.bowlingTeam} won.`;
     }
     const rate = facts.requiredRunRate === null ? "not available" : fmt(facts.requiredRunRate);
     return `${facts.battingTeam} need ${facts.runsNeeded} run${facts.runsNeeded === 1 ? "" : "s"} from ${facts.ballsRemaining} ball${facts.ballsRemaining === 1 ? "" : "s"} to beat ${facts.firstInnings?.runs ?? facts.target - 1}. Required run rate: ${rate}; current run rate: ${fmt(facts.runRate)}.`;
@@ -500,7 +506,20 @@ function groundedAnswer(question: string, facts: Facts): string | null {
     if (!ball) return "No balls have been bowled yet in this demo cycle.";
     return `Ball ${ball.display} (sequence ${ball.seq}): ${ball.description}`;
   }
-  if (hasAny(q, [/\b(this over|current over|last over|over summary|how is the over going|over so far)\b/])) {
+  if (hasAny(q, [/\b(last over|previous over)\b/])) {
+    if (facts.currentOver.over === 0 && facts.currentOver.legalBalls === 0) {
+      return "No over has been completed yet in this innings.";
+    }
+    const targetOver = facts.currentOver.over > 0 && facts.currentOver.legalBalls < 6 ? facts.currentOver.over - 1 : facts.currentOver.over;
+    const prevRow = getDb()
+      .prepare(
+        "SELECT COALESCE(SUM(runs), 0) AS runs, COUNT(CASE WHEN legal = 1 THEN 1 END) AS legal_balls, COALESCE(SUM(CASE WHEN wicket = 1 THEN 1 ELSE 0 END), 0) AS wickets FROM balls WHERE match_id = ? AND cycle = ? AND innings = ? AND over_number = ?",
+      )
+      .get(facts.matchId, facts.cycle, facts.innings, targetOver) as { runs: number; legal_balls: number; wickets: number };
+    const wicketText = prevRow.wickets > 0 ? ` and ${prevRow.wickets} wicket${prevRow.wickets === 1 ? "" : "s"}` : "";
+    return `Over ${targetOver + 1}: ${prevRow.runs} run${prevRow.runs === 1 ? "" : "s"}${wicketText} from ${prevRow.legal_balls} legal ball${prevRow.legal_balls === 1 ? "" : "s"} for ${facts.battingTeam}.`;
+  }
+  if (hasAny(q, [/\b(this over|current over|over summary|how is the over going|over so far)\b/])) {
     const o = facts.currentOver;
     return `Over ${o.over + 1} so far: ${o.runs} run${o.runs === 1 ? "" : "s"} from ${o.legalBalls} legal ball${o.legalBalls === 1 ? "" : "s"} for ${facts.battingTeam}.`;
   }
@@ -612,7 +631,7 @@ export async function enhanceBallCommentary(matchId: string, ball: Ball): Promis
       bowler: ball.bowler,
     },
     innings: ball.innings,
-    battingTeam: ball.innings === 1 ? facts.battingTeam : facts.bowlingTeam,
+    battingTeam: ball.innings === facts.innings ? facts.battingTeam : facts.bowlingTeam,
     scoreAfterBall: { runs: ball.score.runs, wickets: ball.score.wickets, overs: ball.score.overs },
   };
   const reply = await callLLM(

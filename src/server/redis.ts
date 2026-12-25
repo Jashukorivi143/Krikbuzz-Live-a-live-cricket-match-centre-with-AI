@@ -97,8 +97,11 @@ export async function connectRedis(): Promise<void> {
   } catch (err) {
     logRedisError(err);
     const s2 = state();
+    const failedPub = s2.pub;
+    const failedSub = s2.sub;
     s2.pub = undefined;
     s2.sub = undefined;
+    void Promise.allSettled([failedPub?.disconnect(), failedSub?.disconnect()]);
     setTimeout(() => {
       s2.connecting = undefined;
       if (redisEnabled()) connectRedis().catch(() => undefined);

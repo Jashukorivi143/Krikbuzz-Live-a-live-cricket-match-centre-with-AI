@@ -229,7 +229,10 @@ export function deliverBall(matchId: string, script?: DeliveryScript, options?: 
         nextNonStriker = striker;
       }
     } else {
-      const strikeChange = outcome.extraType === "wide" ? (outcome.runs - 1) % 2 === 1 : outcome.runs % 2 === 1;
+      const strikeChange =
+        outcome.extraType === "wide" || outcome.extraType === "noball"
+          ? (outcome.runs - 1) % 2 === 1
+          : outcome.runs % 2 === 1;
       if (strikeChange) {
         nextStriker = nonStriker;
         nextNonStriker = striker;
@@ -485,15 +488,17 @@ export function startSimulator(): () => void {
   return stopSimulator;
 }
 
-export function stopSimulator(): void {
+export function stopSimulator(): Promise<void> {
   if (globalSim.__krikbuzzLeaderTimer) clearInterval(globalSim.__krikbuzzLeaderTimer);
   globalSim.__krikbuzzLeaderTimer = undefined;
   globalSim.__krikbuzzLeaderInterval = undefined;
   stopLoop();
-  if (redisEnabled() && globalSim.__krikbuzzLeader) {
-    void releaseLeadership();
-  }
+  const wasLeader = Boolean(globalSim.__krikbuzzLeader);
   globalSim.__krikbuzzLeader = false;
+  if (redisEnabled() && wasLeader) {
+    return releaseLeadership();
+  }
+  return Promise.resolve();
 }
 
 export function createPrediction(matchId: string, userId: string, innings: number, over: number, bucket: PredictionBucket) {

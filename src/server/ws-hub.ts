@@ -46,12 +46,12 @@ export class RealtimeHub {
   private attach(ws: WebSocket, req: IncomingMessage): void {
     const url = new URL(req.url || "/ws", "http://localhost");
     const matchId = url.searchParams.get("matchId") || "demo";
-    if (!getMatchRow(matchId) || !getState(matchId)) {
+    const state = getState(matchId);
+    if (!getMatchRow(matchId) || !state) {
       ws.send(JSON.stringify({ type: "error", code: "match_not_found", error: "Match not found." }));
       ws.close(4404, "match_not_found");
       return;
     }
-    const state = getState(matchId)!;
     const latest = state.next_seq - 1;
     const sinceRaw = url.searchParams.get("since");
     const hasSince = sinceRaw !== null && sinceRaw.trim() !== "";
@@ -180,7 +180,7 @@ export class RealtimeHub {
       try {
         const state = getState(matchId);
         if (!state) continue;
-        const missed = getBallsSince(matchId, room.lastBroadcastSeq, state.cycle);
+        const missed = getBallsSince(matchId, room.lastBroadcastSeq);
         for (const ball of missed) this.broadcastBall(matchId, ball);
       } catch (err) {
         console.error("[ws] room sync failed", err);
@@ -227,8 +227,14 @@ export class RealtimeHub {
 export function attachWebSocketHub(httpServer: HttpServer, nextUpgrade?: NextUpgradeHandler): RealtimeHub {
   const hub = new RealtimeHub();
   httpServer.on("upgrade", (req, socket, head) => {
-    const url = new URL(req.url || "/", "http://localhost");
-    if (url.pathname === "/ws") {
+    let pathname = "/";
+    try {
+      pathname = new URL(req.url || "/", "http://localhost").pathname;
+    } catch {
+      socket.destroy();
+      return;
+    }
+    if (pathname === "/ws") {
       hub.handleUpgrade(req, socket, head);
       return;
     }

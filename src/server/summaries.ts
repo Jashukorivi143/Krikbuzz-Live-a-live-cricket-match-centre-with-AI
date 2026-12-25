@@ -99,27 +99,28 @@ export function collectInningsFacts(matchId: string, cycle: number, innings: num
     const bat = batters.get(b.batter) ?? { runs: 0, balls: 0, fours: 0, sixes: 0 };
     bat.runs += b.batter_runs;
     if (b.legal) bat.balls += 1;
-    const isBoundary = b.extra_type === null && b.batter_runs >= 4;
-    if (isBoundary) {
-      bat.fours += Math.floor(b.batter_runs / 4);
+    if (b.extra_type === null && b.batter_runs === 4) {
+      bat.fours += 1;
       boundaries += 1;
-    }
-    const sixHits = Math.floor(b.batter_runs / 6);
-    if (sixHits > 0) {
-      bat.sixes += sixHits;
-      sixes += sixHits;
+    } else if (b.extra_type === null && b.batter_runs === 6) {
+      bat.sixes += 1;
+      sixes += 1;
+      boundaries += 1;
+    } else if (b.batter_runs === 4) {
+      bat.fours += 1;
+    } else if (b.batter_runs === 6) {
+      bat.sixes += 1;
     }
     batters.set(b.batter, bat);
 
     const bowl = bowlers.get(b.bowler) ?? { runs: 0, balls: 0, wickets: 0 };
-    bowl.runs += b.runs;
+    const isByeOrLegbye = b.extra_type === "bye" || b.extra_type === "legbye";
+    bowl.runs += isByeOrLegbye ? 0 : b.runs;
     if (b.legal) bowl.balls += 1;
     if (b.wicket) bowl.wickets += 1;
     bowlers.set(b.bowler, bowl);
 
-    if (b.extra_type !== "wide" && b.extra_type !== "noball") {
-      overs.set(b.over_number, (overs.get(b.over_number) ?? 0) + b.runs);
-    }
+    overs.set(b.over_number, (overs.get(b.over_number) ?? 0) + b.runs);
 
     if (b.wicket) {
       const type = b.wicket_type || "out";
@@ -144,9 +145,10 @@ export function collectInningsFacts(matchId: string, cycle: number, innings: num
       .get(matchId, cycle) as { score_runs: number } | undefined;
     if (first) {
       target = first.score_runs + 1;
+      const diff = target - 1 - last.score_runs;
       if (last.score_runs >= target) result = `${battingTeam} chased it down with ${10 - last.score_wickets} wicket(s) to spare.`;
-      else if (last.score_wickets >= 10) result = `${bowlingTeam} won by ${target - 1 - last.score_runs} run(s).`;
-      else result = `${bowlingTeam} won by ${target - 1 - last.score_runs} run(s).`;
+      else if (diff === 0) result = "Match tied.";
+      else result = `${bowlingTeam} won by ${diff} run(s).`;
     }
   }
 

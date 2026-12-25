@@ -59,13 +59,16 @@ async function main() {
     if (closing) return;
     closing = true;
     console.log(`[server] ${signal} received, shutting down`);
-    stopSimulator();
+    const released = stopSimulator();
     hub.close();
     server.close(() => {
-      closeRedis().finally(() => {
-        closeDb();
-        process.exit(0);
-      });
+      released
+        .catch(() => undefined)
+        .finally(() => closeRedis())
+        .finally(() => {
+          closeDb();
+          process.exit(0);
+        });
     });
     setTimeout(() => process.exit(0), 3000).unref();
   };

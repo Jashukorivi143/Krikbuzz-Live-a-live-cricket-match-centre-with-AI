@@ -1,9 +1,12 @@
+import { aiProviderName } from "@/server/ai";
 import { getInningsSummaries, getLatestPreviousSummaries, writeInningsSummary } from "@/server/summaries";
 import { apiError, handleError, json } from "@/server/http";
 import { getMatchRow, getState } from "@/server/state";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const LLM_SUMMARY_GRACE_MS = 15_000;
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -16,19 +19,22 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     const cycle = Number.isInteger(cycleParam) && cycleParam >= 1 ? cycleParam : state.cycle;
 
     let summaries = getInningsSummaries(id, cycle);
-    if (summaries.length === 0 && cycle === state.cycle) {
-      // Backfill a missing summary for an innings that has already finished (rules only, fast).
-      if (state.innings === 2 || state.status === "completed") {
-        const first = await writeInningsSummary(id, cycle, 1, { useLlm: false });
-        if (first) summaries = [first];
-      }
-      if (state.status === "completed") {
+    const llmGraceActive = aiProviderName() !== "rules" && Date.now() - Date.parse(state.updated_at) < LLM_SUMMARY_GRACE_MS;
+    if (!llmGraceActive) {
+      if (summaries.length === 0 && cycle === state.cycle) {
+        // Backfill a missing summary for an innings that has already finished (rules only, fast).
+        if (state.innings === 2 || state.status === "completed") {
+          const first = await writeInningsSummary(id, cycle, 1, { useLlm: false });
+          if (first) summaries = [first];
+        }
+        if (state.status === "completed") {
+          const second = await writeInningsSummary(id, cycle, 2, { useLlm: false });
+          if (second) summaries = summaries.filter((s) => s.innings !== 2).concat(second);
+        }
+      } else if (cycle === state.cycle && state.status === "completed" && !summaries.some((s) => s.innings === 2)) {
         const second = await writeInningsSummary(id, cycle, 2, { useLlm: false });
         if (second) summaries = summaries.filter((s) => s.innings !== 2).concat(second);
       }
-    } else if (cycle === state.cycle && state.status === "completed" && !summaries.some((s) => s.innings === 2)) {
-      const second = await writeInningsSummary(id, cycle, 2, { useLlm: false });
-      if (second) summaries = summaries.filter((s) => s.innings !== 2).concat(second);
     }
 
     let previousCycle: number | null = null;
