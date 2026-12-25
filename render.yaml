@@ -1,0 +1,42 @@
+# Render Blueprint for Krikbuzz Live (long-lived Node process + persistent disk for SQLite + WebSocket upgrades).
+services:
+  - type: web
+    name: krikbuzz-live
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/health
+    disk:
+      name: krikbuzz-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: DATABASE_PATH
+        value: /data/krikbuzz.db
+      - key: AUTH_SECRET
+        generateValue: true
+      - key: SIMULATOR_INTERVAL_MS
+        value: "2500"
+      - key: SIMULATOR_DISABLED
+        value: "0"
+      - key: VAPID_SUBJECT
+        value: mailto:admin@krikbuzz.app
+      - key: NEXT_PUBLIC_SITE_URL
+        sync: false
+      - key: SEED_ADMIN_EMAIL
+        value: admin@krikbuzz.test
+      - key: SEED_ADMIN_PASSWORD
+        sync: false
+      - key: SEED_FAN_EMAIL
+        value: fan@krikbuzz.test
+      - key: SEED_FAN_PASSWORD
+        sync: false
+      # Optional: add one AI provider key (GROQ_API_KEY, OPENROUTER_API_KEY, OPENAI_API_KEY, or GEMINI_API_KEY).
+      - key: GROQ_API_KEY
+        sync: false
+      # Optional: set REDIS_URL for multi-instance pub/sub + simulator leader election (G1).
+      - key: REDIS_URL
+        sync: false
